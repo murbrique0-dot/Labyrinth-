@@ -1,0 +1,53 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>THE LOST LABYRINTH 0.8</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090c12;color:#eee;font-family:Arial}#hud{height:44px;background:#171e2a;display:flex;justify-content:space-around;align-items:center;font-size:13px}canvas{width:100vw;height:calc(100dvh - 138px);display:block;touch-action:none}#tip{height:24px;text-align:center;font-size:12px;padding:5px;color:#ddd}#controls{height:82px;background:#171e2a;display:flex;align-items:center;justify-content:space-between;padding:0 10px;gap:8px;touch-action:none}#move{display:flex;align-items:center;gap:7px}#actions{display:flex;align-items:center;gap:7px}#controls button{min-width:54px;min-height:52px;padding:10px 12px;touch-action:none;user-select:none;-webkit-user-select:none}button{background:#344052;color:white;border:1px solid #8792a1;border-radius:10px;padding:13px;font-size:15px}#modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center}#box{background:#1b2330;border:1px solid #c0a166;border-radius:14px;padding:20px;width:88%;max-width:350px;text-align:center}#box p{font-size:14px;line-height:1.4}
+</style></head><body>
+<div id="hud"><span>❤️ <b id="hp">100</b></span><span>📍 <b id="cp">Départ</b></span><span>ZONE 1 · VERSION 0.8</span></div><canvas id="cv"></canvas>
+<div id="tip">Trouve les deux sanctuaires. Appuie sur SAUVEGARDER pour activer un point.</div>
+<div id="controls"><div id="move"><button id="l">◀</button><button id="r">▶</button></div><div id="actions"><button id="save">SAUVEGARDER</button><button id="jump">SAUT</button><button id="hit">⚔</button></div></div>
+<div id="modal"><div id="box"><h2 id="title">THE LOST LABYRINTH</h2><p id="desc">Zone 1 : les couloirs oubliés. Active les deux sanctuaires sûrs, puis avance vers le boss squelette.</p><button id="go">Commencer</button></div></div>
+<script>
+(()=>{
+const cv=document.querySelector('#cv'),ctx=cv.getContext('2d'),$=id=>document.getElementById(id);
+let W=900,H=500,s=1,cam=0,run=false,dead=false,keys={};
+function size(){let r=cv.getBoundingClientRect();cv.width=r.width*devicePixelRatio;cv.height=r.height*devicePixelRatio;W=cv.width;H=cv.height;s=W/900;layout()}
+window.addEventListener('resize',size);
+const floor=()=>H/s-62,world=4700;
+let p={x:80,y:0,w:42,h:70,vy:0,hp:100,ground:true,face:1,atk:0};
+const shrines=[{x:2450,n:'Sanctuaire du milieu'},{x:3550,n:'Sanctuaire avant le boss'}];
+let cpX=80,cpName='Départ',used=[false,false];
+let mobs=[520,760,980,1250,1510,1780,2050,2320,2700,3000,3260,3820,4300,4500].map((x,i)=>({x,w:46,h:52,hp:40,alive:true,kind:i%3}));
+let boss={x:4050,hp:260,max:260,alive:true,hit:0};
+let plats=[{x:900,w:150,h:100},{x:1500,w:170,h:150},{x:2050,w:150,h:115},{x:2850,w:170,h:140},{x:4200,w:170,h:170}];
+function layout(){let f=floor();p.y=f-p.h;mobs.forEach(m=>m.y=f-m.h);boss.y=f-100;plats.forEach(a=>a.y=f-a.h)}
+function modal(t,d,b){$('title').textContent=t;$('desc').textContent=d;$('go').textContent=b;$('modal').style.display='flex'}
+function note(t){$('tip').textContent=t;setTimeout(()=>$('tip').textContent='Trouve les deux sanctuaires. Appuie sur SAUVEGARDER pour activer un point.',2600)}
+function hud(){$('hp').textContent=Math.ceil(p.hp);$('cp').textContent=cpName}
+function safe(x){return shrines.some(a=>Math.abs(x-a.x)<120)}
+function save(){if(!run||dead)return;let i=shrines.findIndex(a=>Math.abs(p.x+15-a.x)<130);if(i<0){note('Tu dois être dans une salle sanctuaire pour sauvegarder.');return}cpX=shrines[i].x-30;cpName=shrines[i].n;used[i]=true;try{localStorage.setItem('tl_checkpoint',JSON.stringify({x:cpX,n:cpName}))}catch(e){}hud();note('Sauvegarde effectuée : '+cpName+'. Aucun monstre ne peut entrer ici.')}
+try{let v=JSON.parse(localStorage.getItem('tl_checkpoint'));if(v&&typeof v.x==='number'){cpX=v.x;cpName=v.n||'Sanctuaire';used[shrines.findIndex(a=>Math.abs(a.x-cpX-30)<5)]=true}}catch(e){}
+function start(){ $('modal').style.display='none';run=true;dead=false;requestAnimationFrame(loop)}
+function respawn(){p.x=cpX;p.hp=100;p.vy=0;p.y=floor()-p.h;cam=Math.max(0,p.x-320);dead=false;modal('Retour au sanctuaire',cpName+' : tu repars de ta dernière sauvegarde.','Reprendre')}
+function die(){run=false;dead=true;modal('Tu es mort','Tu réapparais à ton dernier point de sauvegarde : '+cpName+'.','Réapparaître')}
+$('go').onclick=()=>{if(dead)respawn();else start()};
+function jump(){if(run&&!dead&&p.ground){p.vy=-12;p.ground=false}}
+function attack(){if(!run||dead)return;p.atk=10;mobs.forEach(m=>{if(m.alive&&!safe(m.x)&&Math.abs(p.x-m.x)<75){m.hp-=25;if(m.hp<=0)m.alive=false}});if(boss.alive&&Math.abs(p.x-boss.x)<110){boss.hp-=18;boss.hit=8;if(boss.hp<=0){boss.alive=false;run=false;modal('Boss vaincu !','Tu as vaincu le boss squelette de la première zone.','Terminer')}}}
+function update(){let old=p.y;p.x=Math.max(0,Math.min(world-p.w,p.x+(keys.l?-4.2:0)+(keys.r?4.2:0)));if(keys.l)p.face=-1;if(keys.r)p.face=1;p.vy+=.58;p.y+=p.vy;p.ground=false;let landed=false;for(let a of plats){if(p.x+p.w>a.x&&p.x<a.x+a.w&&old+p.h<=a.y+8&&p.y+p.h>=a.y&&p.vy>=0){p.y=a.y-p.h;p.vy=0;p.ground=true;landed=true}}if(!landed&&p.y+p.h>=floor()){p.y=floor()-p.h;p.vy=0;p.ground=true}
+mobs.forEach(m=>{if(!m.alive||safe(m.x))return;if(Math.abs(p.x-m.x)<180)m.x+=Math.sign(p.x-m.x)*.55;if(Math.abs(p.x-m.x)<48)p.hp-=.15;shrines.forEach(a=>{if(Math.abs(m.x-a.x)<120)m.x+=Math.sign(m.x-a.x||1)*2})});
+if(boss.alive){if(Math.abs(p.x-boss.x)<260)boss.x+=Math.sign(p.x-boss.x)*.5;boss.x=Math.max(shrines[1].x+120,boss.x);if(Math.abs(p.x-boss.x)<70)p.hp-=.3}if(p.hp<=0)die();if(p.atk)p.atk--;if(boss.hit)boss.hit--;cam=Math.max(0,Math.min(world-900,p.x-330));hud()}
+function draw(){ctx.clearRect(0,0,W,H);ctx.save();ctx.scale(s,s);let f=floor(),h=H/s;let gr=ctx.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#111a29');gr.addColorStop(1,'#38343a');ctx.fillStyle=gr;ctx.fillRect(0,0,900,h);
+for(let x=-(cam*.2%240);x<1000;x+=240){ctx.fillStyle='#202938';ctx.fillRect(x,40,90,f-40);ctx.fillRect(x+20,10,50,30);ctx.fillStyle='#0b111b';ctx.beginPath();ctx.arc(x+45,150,25,Math.PI,0);ctx.fill();ctx.fillRect(x+20,150,50,150)}
+ctx.fillStyle='#413c3d';ctx.fillRect(0,f,900,h-f);ctx.fillStyle='#806e55';ctx.fillRect(0,f,900,6);
+shrines.forEach(a=>{let x=a.x-cam-115;if(x<900&&x+230>0){ctx.fillStyle='#202f40';ctx.fillRect(x,f-125,230,125);ctx.strokeStyle='#8bd6f5';ctx.lineWidth=3;ctx.strokeRect(x,f-125,230,125);ctx.fillStyle='#b8eaff';ctx.font='bold 13px Arial';ctx.fillText('SANCTUAIRE SÛR',x+48,f-95);ctx.beginPath();ctx.arc(x+115,f-45,14,0,Math.PI*2);ctx.fill();ctx.font='11px Arial';ctx.fillText('Aucun monstre',x+75,f-15)}});
+plats.forEach(a=>{ctx.fillStyle='#665744';ctx.fillRect(a.x-cam,a.y,a.w,15);ctx.fillStyle='#b59b6a';ctx.fillRect(a.x-cam,a.y,a.w,4)});
+mobs.forEach(m=>{if(!m.alive)return;let x=m.x-cam;ctx.fillStyle=m.kind===1?'#66506d':(m.kind===2?'#746044':'#526c58');ctx.fillRect(x+3,m.y+15,40,37);ctx.fillStyle=m.kind===1?'#9a7ca6':(m.kind===2?'#a98b5d':'#82957a');ctx.fillRect(x+5,m.y,36,29);ctx.fillStyle='#ffdf9c';ctx.fillRect(x+11,m.y+11,5,5);ctx.fillRect(x+30,m.y+11,5,5);ctx.fillStyle='#24202a';ctx.fillRect(x+15,m.y+31,18,4)});
+if(boss.alive){let x=boss.x-cam;ctx.fillStyle=boss.hit?'#fff':'#c1c5ce';ctx.fillRect(x+12,boss.y+25,46,75);ctx.beginPath();ctx.arc(x+35,boss.y+20,25,0,Math.PI*2);ctx.fill();ctx.fillStyle='#9c2530';ctx.fillRect(x+20,boss.y+17,8,5);ctx.fillRect(x+42,boss.y+17,8,5);ctx.fillStyle='#e8e8e8';ctx.font='bold 13px Arial';ctx.fillText('BOSS SQUELETTE',x-20,boss.y-13);ctx.fillStyle='#4a1c24';ctx.fillRect(x,boss.y-5,70,5);ctx.fillStyle='#d34b55';ctx.fillRect(x,boss.y-5,70*boss.hp/boss.max,5)}
+let x=p.x-cam;ctx.fillStyle='#26394e';ctx.fillRect(x+9,p.y+27,25,39);ctx.fillStyle='#8794a4';ctx.fillRect(x+6,p.y+3,31,28);ctx.fillStyle='#1a2634';ctx.fillRect(x+12,p.y+13,19,7);ctx.fillStyle='#9a7848';ctx.fillRect(x+10,p.y+62,10,8);ctx.fillRect(x+25,p.y+62,10,8);ctx.fillStyle='#52677f';ctx.fillRect(x+1,p.y+31,9,25);if(p.atk){ctx.strokeStyle='white';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(x+21,p.y+43);ctx.lineTo(x+21+p.face*58,p.y+20);ctx.stroke()}
+ctx.restore()}
+function loop(){if(!run)return;update();draw();requestAnimationFrame(loop)}
+function hold(id,k){$(id).onpointerdown=e=>{e.preventDefault();keys[k]=true};['pointerup','pointercancel','pointerleave'].forEach(v=>$(id).addEventListener(v,()=>keys[k]=false))}
+hold('l','l');hold('r','r');$('jump').onpointerdown=e=>{e.preventDefault();jump()};$('hit').onpointerdown=e=>{e.preventDefault();attack()};$('save').onpointerdown=e=>{e.preventDefault();save()};
+window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.l=true;if(e.key==='ArrowRight'||e.key==='d')keys.r=true;if([' ','ArrowUp'].includes(e.key)&&!e.repeat)jump();if(e.key==='j'&&!e.repeat)attack();if(e.key.toLowerCase()==='e'&&!e.repeat)save()});window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.l=false;if(e.key==='ArrowRight'||e.key==='d')keys.r=false});
+size();draw();
+})();
+</script></body></html>
